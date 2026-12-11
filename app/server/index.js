@@ -28,8 +28,10 @@ createServer(async (request, response) => {
     const owner = url.searchParams.get('owner');
     const baseQuery = `${BOOKING_SELECT}`;
     const rows = owner
-      ? db.prepare(`${baseQuery} WHERE b.owner = ? ORDER BY b.date ASC, b.start_time ASC`).all(owner)
-      : db.prepare(`${baseQuery} ORDER BY b.date ASC, b.start_time ASC`).all();
+      ? db
+          .prepare(`${baseQuery} WHERE b.cancelled_at IS NULL AND b.owner = ? ORDER BY b.date ASC, b.start_time ASC`)
+          .all(owner)
+      : db.prepare(`${baseQuery} WHERE b.cancelled_at IS NULL ORDER BY b.date ASC, b.start_time ASC`).all();
     return send(response, 200, rows);
   }
   if (request.method === 'POST' && url.pathname === '/api/bookings') {
@@ -44,7 +46,9 @@ createServer(async (request, response) => {
       return send(response, 400, {error: 'Thông tin chưa hợp lệ'});
     }
     const clash = db
-      .prepare('SELECT id FROM bookings WHERE room_id = ? AND date = ? AND start_time < ? AND end_time > ?')
+      .prepare(
+        'SELECT id FROM bookings WHERE room_id = ? AND date = ? AND start_time < ? AND end_time > ? AND cancelled_at IS NULL',
+      )
       .get(roomId, date, endTime, startTime);
     if (clash) return send(response, 409, {error: 'Phòng đã có người đặt trong giờ này'});
     db.prepare('INSERT INTO bookings (room_id, owner, title, date, start_time, end_time) VALUES (?, ?, ?, ?, ?, ?)').run(
@@ -52,11 +56,15 @@ createServer(async (request, response) => {
     );
     return send(response, 201, {ok: true});
   }
-  const deleteMatch = url.pathname.match(/^\/api\/bookings\/(\d+)$/);
-  if (request.method === 'DELETE' && deleteMatch) {
-    const result = db.prepare('DELETE FROM bookings WHERE id = ?').run(Number(deleteMatch[1]));
+  const cancelMatch = url.pathname.match(/^\/api\/bookings\/(\d+)\/cancel$/);
+  if (request.method === 'PATCH' && cancelMatch) {
+    const id = Number(cancelMatch[1]);
+    const cancelledAt = new Date().toISOString();
+    const result = db
+      .prepare('UPDATE bookings SET cancelled_at = ? WHERE id = ? AND cancelled_at IS NULL')
+      .run(cancelledAt, id);
     if (result.changes === 0) return send(response, 404, {error: 'Không tìm thấy'});
-    return send(response, 200, {ok: true});
+    return send(response, 200, {ok: true, id, cancelledAt});
   }
   return send(response, 404, {error: 'Không tìm thấy'});
 }).listen(5191, () => console.log('API: http://localhost:5191'));

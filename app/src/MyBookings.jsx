@@ -45,7 +45,7 @@ export default function MyBookings({onBookRoom}) {
     setCancellingId(id);
     setError('');
     try {
-      const response = await fetch(`/api/bookings/${id}`, {method: 'DELETE'});
+      const response = await fetch(`/api/bookings/${id}/cancel`, {method: 'PATCH'});
       if (!response.ok) {
         const result = await response.json().catch(() => ({}));
         throw new Error(result.error || 'Không thể hủy lịch');
@@ -53,7 +53,7 @@ export default function MyBookings({onBookRoom}) {
       setBookings((prev) => prev.filter((item) => item.id !== id));
       setConfirmingId(null);
     } catch (err) {
-      setError(err.message);
+      setError(err.message || 'Không thể hủy lịch');
     } finally {
       setCancellingId(null);
     }
@@ -109,7 +109,12 @@ export default function MyBookings({onBookRoom}) {
                         </button>
                       </>
                     ) : (
-                      <button type="button" className="btn-secondary" onClick={() => setConfirmingId(booking.id)}>
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        disabled={cancellingId !== null}
+                        onClick={() => setConfirmingId(booking.id)}
+                      >
                         Hủy lịch
                       </button>
                     )}
